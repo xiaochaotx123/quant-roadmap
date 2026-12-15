@@ -286,4 +286,36 @@ prices = [10.0, 0.0, 12.0]
 stock_returns.tryexcept(prices)
 ```  
 
-![alt text](image-1.png)  
+![alt text](image-1.png)    
+
+
+```
+prices = np.array([10.5, 10.8, 10.2, 11.1, 10.9])
+
+np.mean(prices)  # 平均值
+np.max(prices)   # 最大值
+np.min(prices)   # 最小值
+np.std(prices)   # 标准差
+np.sum(prices)   # 求和
+```  
+
+### 计算收益率的公式是：  
+$$
+\text{收益率} = \frac{\text{当前价格} - \text{前一个价格}}{\text{前一个价格}}
+$$
+
+也就是：
+$$
+\text{收益率} = \frac{\text{当前价格}}{\text{前一个价格}} - 1  
+$$  
+
+可以使用 Python 中的切片操作直接快速计算收益率，而不需要使用循环：
+```
+returns = (prices[1:] - prices[:-1]) / prices[:-1]
+print(returns)
+```
+或者是：
+```
+returns = np.diff(prices) / prices[:-1]
+print(returns)
+```
