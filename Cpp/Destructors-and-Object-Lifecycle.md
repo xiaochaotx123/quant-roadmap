@@ -252,5 +252,266 @@ int main() {
 
 
 
+### 调用 observe(b) 时，为什么不会产生一个新的 Trace 对象？  
+
+因为 `observe` 的参数类型是：
+```
+void observe(const Trace& obj)
+```  
+
+这里是**按常量引用传递**（`const Trace&`）。引用只是给实参 `b` 起了一个别名，`obj` 直接绑定到 `b` 本身，不会拷贝对象，也不会调用拷贝构造函数，所以不会产生新的 `Trace` 对象，也不会输出新的 `Construct`  
+
+同时，由于 `show` 被声明为 `const` 成员函数，所以可以通过 `const Trace&` 正常调用  
+
+### 如果删除 delete p;，会出现什么问题？  
+
+会出现**内存泄漏**  
+
+|问题|含义|
+|-|-|
+|内存泄漏|不再需要的动态内存没有被释放|
+|未定义行为|程序行为不受C++标准保证|
+|程序崩溃|程序异常终止，是一种可能的运行结果|  
+
+一次内存泄露可以完全不影响程序的正常输出。但长期、反复的内存泄露，可能导致内存占用持续增加、内存分配失败等问题。  
+
+### 在 C++ 中，访问对象成员有两种常见方式：
+
+|运算符|使用对象|实例
+|-|-|-|
+|`.`|对象|`b.show()`|
+|`->`|指向对象的指针|`p->show()`|  
+
+这三种调用的效果相同：
+
+```
+Trace b("B");
+
+Trace* p = &b;
+
+b.show();
+
+(*p).show();
+
+p->show();
+```    
 
 
+
+
+```
+Trace* p = nullptr;
+
+
+Trace b("B");
+p = &b;
+
+p->show();
+delete p;
+p = nullptr;
+```
+
+```
+#include <iostream>
+#include <string>
+#include <cmath>
+
+class PriceBuffer{
+private:
+    std::string symbol;
+    double* prices;
+    int capacity;
+    int count;
+
+public:
+
+    PriceBuffer(const std::string& s, int cap): symbol(s), capacity(cap){
+        if(cap > 0) prices = new double[cap]{};
+        else{
+            // cap = 0;
+            capacity = 0;
+            prices = nullptr;
+        }
+        count = 0;
+    }
+    ~PriceBuffer(){
+        delete[] prices;
+        std::cout << "Destruct " << symbol << " successfully!" << std::endl;
+    }
+
+    bool add_price(double price){
+        // if(!std::isfinite(price) || price < 0 || count >= capacity) return false;
+        if(!std::isfinite(price) || price <= 0 || count >= capacity) return false;
+        if(prices == nullptr) return false;
+        prices[count ++] = price;
+        return true;
+    }
+
+    bool average(double& result) const{
+        if(count == 0 || prices == nullptr) return false;
+        result = 0;
+        for(int i = 0; i < count; i ++) result += prices[i];
+        result /= count;
+        return true;
+    }
+
+    void print_info() const{
+        std::cout << "symbol = " << symbol << std::endl;
+        std::cout << "capacity = " << capacity << std::endl;
+        std::cout << "count = " << count << std::endl;
+        for(int i = 0; i < count; i ++) std::cout << prices[i] << " ";
+        std::cout << std::endl;
+    }
+
+    PriceBuffer(const PriceBuffer&) = delete;
+    PriceBuffer& operator=(const PriceBuffer&) = delete;
+};
+
+int main(){
+
+    PriceBuffer a("001", 3);
+    a.print_info();
+
+    if(a.add_price(100)) std::cout << "add 100 successfully!" << std::endl;
+    else std::cout << "add 100 unsuccessfully!" << std::endl;
+    a.print_info();
+
+    if(a.add_price(102)) std::cout << "add 102 successfully!" << std::endl;
+    else std::cout << "add 102 unsuccessfully!" << std::endl;
+    a.print_info();
+
+    if(a.add_price(98)) std::cout << "add 98 successfully!" << std::endl;
+    else std::cout << "add 98 unsuccessfully!" << std::endl;
+    a.print_info();
+
+    double a_average = -1;
+    a.average(a_average);
+
+    if(a_average < 0) std::cout << "average false!" << std::endl;
+    else std::cout << "a_average = " << a_average << std::endl;
+    a.print_info();
+
+    if(a.add_price(110)) std::cout << "add 110 successfully!" << std::endl;
+    else std::cout << "add 110 unsuccessfully!" << std::endl;
+    a.print_info();
+
+    if(a.add_price(0)) std::cout << "add 0 successfully!" << std::endl;
+    else std::cout << "add 0 unsuccessfully!" << std::endl;
+    a.print_info();
+
+    PriceBuffer b("002", 0);
+    double b_average = -1;
+    if(b.average(b_average)) std::cout << "error!" << std::endl;
+    else std::cout << "b_average = " << b_average << std::endl;
+    b.print_info();
+
+    PriceBuffer c("003", -5);
+    c.print_info();
+
+    {
+        PriceBuffer d("004", 2);
+        //内部作用域创建了d，生命周期结束时会自动执行析构函数销毁
+    }
+
+    return 0;
+}
+```  
+
+
+### 为什么构造函数负责动态数组的分配，而析构函数负责释放？不写析构函数会怎样？  
+
+**RAII 与生命周期对称**：构造函数在对象创建时执行，负责让对象进入合法、可用的状态（申请堆内存并初始化成员）；析构函数在对象销毁时执行，负责把对象占用的资源归还系统。两者一一对应，保证资源“有借有还”。  
+
+**不写析构函数的后果**：`PriceBuffer` 构造函数里用 `new double[cap]{}` 申请的堆数组不会被释放，造成**内存泄漏**。对象销毁时只会回收对象自身和指针变量 `prices` 占用的空间，那块 `double` 数组一直留在堆上，程序长期运行或频繁创建对象时会持续耗尽内存。虽然进程退出时操作系统会回收全部内存，但程序运行期间属于资源泄漏。  
+
+### 为什么 `prices` 指针成员在对象销毁时，不会自动释放它指向的动态数组？  
+
+`prices` 只是一个普通的裸指针变量，里面存的只是堆数组的**首地址**。  
+
+对象销毁时，**编译器自动生成的默认析构逻辑**只会销毁成员变量本身（即把 `prices` 这个保存地址的小空间收掉），它并不知道这个地址指向的是不是动态申请的内存，也不知道该用 `delete` 还是 `delete[]`，更不知道这块内存是否还被别的对象共享。  
+
+C++ 不会对裸指针做“自动所有权回收”。只有像 `std::vector`、`std::unique_ptr` 这类封装过的 RAII 类型，才会在自身析构时自动释放所管理的堆内存。  
+
+### 如果将析构函数中的 `delete[] prices` 错误写成 `delete prices`，会产生什么问题？  
+
+**未定义行为（Undefined Behavior）**  
+
+`new[]` 分配的数组必须用 `delete[]` 配对释放；`new` 分配的单对象才用 `delete`  
+
+C++ 要求内存分配与释放方式正确匹配：
+|分配方式|正确的释放方式|
+|-|-|
+|`new double`|`delete`|
+|`new double[10]`|`delete[]`|
+|`new Stock`|`delete`|
+|`new Stock[10]`|`delete[]`|  
+
+### 如果允许直接复制 `PriceBuffer` 对象，两个对象的 `prices` 可能存在怎样的关系？这种关系为什么有风险？  
+
+**关系：**默认拷贝是**浅拷贝（shallow copy）**。复制后，两个对象的 `prices` 指针保存的是**同一个地址**，共同指向同一块堆上的 `double` 数组。  
+
+**风险：**
+- **双重释放（double free）**：两个对象销毁时都会执行 `delete[] prices`，同一块内存被释放两次，导致程序崩溃或未定义行为。  
+
+- **悬空指针**：其中一个对象先析构释放数组后，另一个对象的 `prices` 立刻变成悬空指针，继续访问就是未定义行为。  
+
+- **数据互相污染**：通过一个对象修改 `prices[i]`，另一个对象的数据也会被意外改变，破坏对象独立性。  
+
+
+因此代码中用： 
+```
+PriceBuffer(const PriceBuffer&) = delete;
+PriceBuffer& operator=(const PriceBuffer&) = delete;
+```  
+来禁用拷贝  
+
+
+### `delete` 的合法判断  
+
+```
+double* p = new double(10);
+delete p;
+```  
+这个合法，因为创建的变量指针 `p` 指向的是 `double` 类型动态分配常量 10，所以直接使用 `delete p`;  
+
+
+```
+double* p = new double[10]{};
+delete p;
+```  
+不合法，因为指针 `p` 指向的是 `double` 类型的动态分配数组，必须使用 `delete[] p`来销毁  
+
+```
+double x = 10;
+double* p = &x;
+delete p;          // 未定义行为
+```  
+
+**不合法，因为`x` 是普通局部变量，具有自动存储期，不是通过 `new` 分配的，因此不能使用 `delete p`**    
+
+**能否使用 `delete`，与数据是 `doubl`e、`int` 还是自定义类型无关，而与该对象的分配方式有关。**  
+
+```
+double* p = nullptr;
+delete[] p;
+```   
+
+**释放空指针是合法的**  
+
+**C++ 允许对空指针使用 `delete` 或 d`elete[]`，不会销毁任何对象。**  
+
+所以之前写的析构函数：
+```
+~PriceBuffer() {
+    delete[] prices;
+}
+```  
+不需要提前判断 prices 是否为空指针。  
+
+|指针指向的内容|正确释放方式|
+|-|-|
+|`new` 创建的对象|`delete`|
+|`new[]` 创建的数组|`delete[]`|
+|普通局部变量|不需要且不能使用 `delete`|
+|`nullptr` 指针|`delete` 或 `delete[]` 均合法|
+|已释放的对象|不能再次释放|  
