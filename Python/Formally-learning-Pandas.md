@@ -130,6 +130,88 @@ print(prices.max())
 
 ## DataFrame详解  
 
+### 5. `loc` 和 `iloc`
+假设我们创建一个 `Series：`  
+```
+import pandas as pd
+
+prices = pd.Series(
+    [10.5, 20.8, 15.2],
+    index=["A", "B", "C"]
+)
+``` 
+它的内部结构可以理解为：
+![alt text](image-9.png)  
+在Pandas中，我们可以通过两种不同的方式访问数据   
+
+#### `loc`：根据索引标签访问
+语法：
+```
+Series.loc[索引标签]
+```  
+例如：
+```
+print(prices.loc["B"])
+```  
+输出：  
+```
+20.8
+```  
+Pandas 会寻找索引标签为 "B" 的数据，并返回对应的值。  
+
+如果想同时获取多个标签对应的数据，可以**传入列表**：
+```
+print(prices.loc[["C", "A"]])
+```  
+输出：  
+```
+C    15.2
+A    10.5
+dtype: float64
+```  
+注意，返回的数据按照你指定的标签顺序排列。      
+
+之前在 Series 中，`loc` 只需要指定一个索引标签。而 DataFrame 是二维结构，因此可以同时指定行标签和列标签。  
+```
+df.loc["B", "close"]
+```  
+这里的两个参数分别表示：  
+- 行标签：`B`  
+- 列标签：`close`  
+
+#### `iloc`：根据整数位置访问  
+
+语法：
+```
+Series.iloc[整数位置]
+```  
+
+例如：
+```
+print(prices.iloc[1])
+```  
+
+输出：
+```
+20.8
+```  
+
+它不关心索引标签是什么，只关心数据处于第几个位置。  
+
+与 Python 列表类似，位置从 `0` 开始，也支持负数和切片。  
+
+```
+prices.iloc[0]     # 第一个元素
+prices.iloc[-1]    # 最后一个元素
+prices.iloc[0:2]   # 前两个元素
+```    
+
+DataFrame 也有所不同，需要同时指定行索引和列索引。
+```
+df.iloc[2, 0]
+```
+
+
 ### 1. 创建DataFrame  
 
 使用熟悉的Python字典创建DataFrame  
@@ -212,4 +294,214 @@ df["amount"] = df["close"] * df["volume"]
 
 **Pandas会对两列数据进行逐元素运算，并将结果存储到新创建的 `amount` 列中。**  
 
-**不需要使用for循环。**  
+**不需要使用for循环。**    
+
+```
+import pandas as pd
+
+# 1.创建两个 Series，以股票代码作为索引，收盘价作为数据，保留原始排列顺序。
+yesterday_close = pd.Series(
+    [10.0, 20.0, 12.0, 1000.0, 200.0],
+    index=["000001", "000002", "600000", "600519", "300750"],
+    dtype=float
+)
+today_close = pd.Series(
+    [190.0, 12.0, 10.4, 1020.0, 21.8],
+    index=["300750", "600000", "000001", "600519", "000002"]
+)
+
+# 2.使用 loc 查询当日股票 600000 的收盘价
+print('\n', today_close.loc["600000"])
+
+# 3.使用 iloc 查询当日第一个位置的收盘价。
+print('\n', today_close.iloc[0])
+
+# 4.计算每只股票的收益率：
+# 这里我不知道怎么对齐yesterday_close和today_close的标签，所以我只好暴力了
+# 但是如果数据量很大，显然不能暴力，所以应该先将标签排序，这样标签对齐后就可以相除了
+returns = pd.Series([])
+returns["000001"] = today_close["000001"] / yesterday_close["000001"] - 1
+returns["000002"] = today_close["000002"] / yesterday_close["000002"] - 1
+returns["600000"] = today_close["600000"] / yesterday_close["600000"] - 1
+returns["600519"] = today_close["600519"] / yesterday_close["600519"] - 1
+returns["300750"] = today_close["300750"] / yesterday_close["300750"] - 1
+print('\n', returns)
+
+# 这里我斗胆直接尝试相除，结果发现不需要排序，可以直接相处，并且结果也是没有问题的，输出的结果还
+# 自动按照标签排序了！
+print(today_close / yesterday_close - 1)
+
+
+# 5.计算这五只股票的等权平均收益率。
+new_returns = today_close / yesterday_close - 1
+mean_returns = new_returns.mean()
+print('\n', mean_returns)
+
+
+# 6.筛选所有上涨股票，输出其股票代码、收益率以及上涨股票占比。
+print('\n', new_returns[new_returns > 0].index)
+print(new_returns[new_returns > 0].values)
+print(sum(new_returns > 0) / new_returns.size)
+
+# 7.找出收益率最高的股票，输出其股票代码和收益率。
+# print('\n', max(new_returns.values))
+# 我不知道怎么通过value反过来求出索引
+
+print(f"收益率最高的股票是是：{new_returns.idxmax()}，其收益率为：{new_returns.max()}")
+# 输出：收益率最高的股票是是：000002，其收益率为：0.09000000000000008
+```  
+
+### 深入理解 Pandas 索引对齐机制  
+
+
+**Pandas 根据相同的索引标签匹配数据，而不是根据元素的位置匹配数据。这个机制称为自动索引对齐（Automatic Index Alignment）。**  
+
+例如：  
+```
+a = pd.Series([10, 20, 30], index=["A", "B", "C"])
+b = pd.Series([60, 20, 80], index=["C", "A", "D"])
+
+print(b / a)
+```  
+
+运算时可以将其理解为以下过程：  
+|标签索引|a 的数据|b 的数据|b / a|
+|-|-|-|-|
+|A|10|20|2.0|
+|B|20|NaN|NaN|
+|C|30|60|2.0|
+|D|NaN|80|NaN|  
+
+这里的 `NaN`（Not a Number）表示缺失值。  
+
+实际输出：  
+```
+A    2.0
+B    NaN
+C    2.0
+D    NaN
+dtype: float64
+```  
+
+对于普通的 `Series` 算术运算，在索引唯一的情况下，可以将其理解为三个步骤：    
+
+1. 取两个 `Series` 索引标签的并集。  
+2. 根据索引标签对齐对应数据，不存在的数据填为 `NaN`。  
+3. 对齐后进行对应元素的运算。  
+
+所以，即使 `B` 无法匹配，也不会影响 `C` 的计算，因为每个标签都是独立匹配的。  
+
+### 如何获取最大值对应的索引？   
+```
+max(new_returns.values)
+```  
+能够获取最大收益率，但 `.values` 已经丢弃了索引标签。  
+
+Pandas 提供了两个非常适合处理这种问题的方法：
+|方法|功能|
+|-|-|
+|`max()`|返回最大值|
+|`idxmax()`|返回最大值对应的索引标签|  
+
+例如：
+```
+s = pd.Series([15, 30, 20], index=["A", "B", "C"])
+
+print(s.max())
+print(s.idxmax())
+```  
+
+输出：
+```
+30
+B
+```  
+
+**如果存在多个相同的最大值，`idxmax()` 返回第一个最大值对应的索引标签。**    
+
+```
+import pandas as pd
+
+
+# 1.创建 DataFrame，使用股票代码作为行索引，三个字段名分别为 yesterday_close、today_close、volume。
+df = pd.DataFrame(
+    {
+        "yesterday_close": [10, 20, 25, 80],
+        "today_close": [10.5, 19, 25, 84],
+        "volume": [12000, 8000, 15000, 6000]
+    },
+    index=["000001", "000002", "600000", "600519"],
+    dtype=float
+)
+
+# 2.输出 DataFrame 的 shape、index、columns。
+print(df.shape)
+print(df.index)
+print(df.columns)
+
+# 3.分别获取 today_close 列对应的 Series 和 DataFrame，使用 type() 验证两者的类型。
+tc_series = df["today_close"]
+tc_dataframe = df[["today_close"]]
+print(type(tc_series), type(tc_dataframe))
+
+
+# 4.使用 loc 获取股票 600000 的成交量；使用 iloc 获取第二行第一列的数据。
+print(df.loc["600000"]["volume"])
+print(df.iloc[1, 0])
+
+# 5.计算每只股票的收益率，并将其作为新的一列 returns 加入 DataFrame。
+df["returns"] = df["today_close"] / df["yesterday_close"] - 1
+print(df)
+
+# 筛选所有上涨股票，仅输出其收益率和成交量。
+print(df[df["returns"] > 0][["returns", "volume"]])
+```  
+
+### 使用 loc 获取数据  
+我的写法是：
+```
+df.loc["600000"]["volume"]
+```  
+
+完全可以正确读取数据。但是，更推荐直接写成：
+```
+df.loc["600000", "volume"]
+```  
+前者分两次选择数据，后者一次完成行与列的选择，也更清晰。  
+
+
+### 同时筛选行与列  
+```
+df[df["returns"] > 0][["returns", "volume"]]
+```  
+
+掌握 loc 之后，我们也可以将它改写为：
+```
+df.loc[df["returns"] > 0, ["returns", "volume"]]
+```  
+
+这里：  
+- 第一个参数负责筛选行。
+- 第二个参数负责筛选列。  
+
+
+## 多条件筛选    
+
+假设我们要筛选今日收盘价大于 20，并且成交量小于 10000 的股票：
+```
+mask = (df["today_close"] > 20) & (df["volume"] < 10000)
+
+result = df.loc[mask]
+```  
+
+注意，Pandas 中多个布尔数组进行逐元素逻辑运算时，常用：  
+|运算符|含义|
+|-|-|
+|`&`|并且|
+|`\|`|或者|
+|`~`|取反|  
+
+
+不要使用 Python 的 and 和 or 来直接连接两个 Series 条件，并且各个比较条件应该用括号包裹。  
+
+
