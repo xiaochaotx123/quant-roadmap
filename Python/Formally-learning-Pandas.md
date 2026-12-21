@@ -505,3 +505,92 @@ result = df.loc[mask]
 不要使用 Python 的 and 和 or 来直接连接两个 Series 条件，并且各个比较条件应该用括号包裹。  
 
 
+```
+import pandas as pd
+
+# 1.创建 DataFrame，使用股票代码作为行索引，三个字段名分别为 yesterday_close、today_close、volume。
+df = pd.DataFrame(
+    {
+        "yesterday_close": [10, 20, 25, 80],
+        "today_close": [10.5, 19, 25, 84],
+        "volume": [12000, 8000, 15000, 6000]
+    },
+    index=["000001", "000002", "600000", "600519"],
+    dtype=float
+)
+
+# 2.输出 DataFrame 的 shape、index、columns。
+print(df.shape)
+print(df.index)
+print(df.columns)
+
+# 3.分别获取 today_close 列对应的 Series 和 DataFrame，使用 type() 验证两者的类型。
+tc_series = df["today_close"]
+tc_dataframe = df[["today_close"]]
+print(type(tc_series), type(tc_dataframe))
+
+
+# 4.使用 loc 获取股票 600000 的成交量；使用 iloc 获取第二行第一列的数据。
+print(df.loc["600000"]["volume"])
+print(df.iloc[1, 0])
+
+# 5.计算每只股票的收益率，并将其作为新的一列 returns 加入 DataFrame。
+df["returns"] = df["today_close"] / df["yesterday_close"] - 1
+print(df)
+
+# 筛选所有上涨股票，仅输出其收益率和成交量。
+print(df[df["returns"] > 0][["returns", "volume"]])
+
+
+scores = pd.Series(
+    [0.8, 0.4, 0.6, 0.9],
+    index=["600519", "000001", "888888", "600000"]
+)
+
+df["score"] = scores
+
+print(df)
+print(df.shape)
+
+mask = (df["returns"] > 0) & (df["score"] >= 0.5)
+print(df.loc[mask])
+
+print(df.loc[mask, ["returns", "score", "volume"]])
+
+```  
+
+### 为什么 `888888` 没有被加入 DataFrame？  
+
+不是 Series 与 DataFrame 的区别，而是**算术运算与赋值操作**的区别。    
+
+#### 情况一：两个 Series 进行算术运算
+```
+a + b
+```  
+
+这种操作会产生一个新的 Series。对于索引唯一的普通 Series 算术运算，**结果采用两个 Series 索引的并集。**  
+
+某个标签在其中一方不存在时，对应的运算结果就是 **NaN**。  
+
+#### v情况二：向已有 DataFrame 添加一列  
+```
+df["score"] = scores
+```  
+
+这次操作是在已有的 DataFrame 中新增一列，而**不是将两组索引进行合并**。  
+
+因此，Pandas 会以 `df` **已有的行索引**为准，将 `scores` 中对应的数据填入新列。  
+
+这个过程可以近似理解为：  
+```
+df["score"] = scores.reindex(df.index)
+```    
+
+`reindex()` 是调整索引、按照指定索引重新组织数据的方法，暂时了解即可。  
+
+所以：
+- `000002` 存在于 `df` 中，却不存在于 `scores `中，因此填入 `NaN`。
+- `888888` 存在于 `scores` 中，却不存在于 `df` 的行索引中，因此被忽略。  
+
+**向已有行索引的 DataFrame 添加一列时，按照其现有行索引匹配数据，不会因为传入的 Series 存在额外标签而自动增加行。**      
+
