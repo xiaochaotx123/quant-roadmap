@@ -5,7 +5,7 @@
 |`cd`|切换目录|
 |`mkdir`|创建目录|
 |`touch`|创建空文件|   
-
+v
 ### 如果连续两次执行 `touch note.txt`  
 
 最终仍然只有一个 `note.txt`，原因是：  
