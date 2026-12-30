@@ -187,3 +187,132 @@ report["removed"] = before - len(cleaned_df)
 
 这就是 `len` 非常经典的应用：**通过处理前后的行数差距，统计删除了多少条记录**  
 
+```
+import pandas as pd
+
+raw_market = pd.DataFrame(
+    {
+        "symbol": ["AAA", "BBB", "CCC", "AAA", "DDD"],
+        "close": [12.5, None, 15.0, 12.5, 21.0],
+        "volume": [1000, 800, 0, 1000, None]
+    },
+    index=[10, 20, 30, 40, 50]
+)
+
+report = {}
+report["original_rows"] = raw_market.shape[0]
+report["original_columns"] = raw_market.shape[1]
+working = raw_market.iloc[0:3, :]
+report["final_rows"] = working.shape[0]
+report["removed_rows"] = raw_market.shape[0] - working.shape[0]
+
+for idx in report:
+    print(idx, report[idx])
+
+```  
+
+
+## isna() 和 notna()  
+
+这两个方法是数据清洗中非常重要的基础工具，需要熟练掌握。  
+
+### 1. 基本功能  
+
+|方法|遇到缺失值|遇到非缺失值|
+|-|-|-|
+|`isna()`|True|False|
+|`notna()`|False|True|  
+
+这两个方法不会修改原始数据，而是返回对应的布尔类型对象。  
+
+特别注意：**数值 0 并不是缺失值**  
+
+### 2. 与 sum() 结合使用  
+
+在 Python 的数值计算中，布尔值可以参与求和：  
+
+- `True = 1`
+- `False = 0`  
+
+因此：  
+```
+s.isna().sum()
+```  
+
+可以统计缺失值的数量，而：  
+
+```
+s.notna().sum()
+```  
+
+可以统计非缺失值的数量   
+
+当操作对象是 DataFrame 时：  
+
+```
+df.isna().sum()
+```  
+
+**默认按照列进行统计，返回一个 `Series`，其中包含每一列的缺失值数量**  
+
+如果希望统计整个 DataFrame 中缺失值的总数量，则可以继续求和：  
+
+```
+df.isna().sum().sum()
+```  
+
+第一次 `sum()` 得到各列的缺失值数量，第二次 `sum()` 得到这些数量相加  
+
+### 3. 哪些数据属于缺失值？  
+
+|数据|是否属于缺失值|  
+|-|-|
+|`None`|是|
+|`np.nan`|是|
+|`pd.NA`|是|
+|`0`|否|
+|`""`（空字符串）|否|
+|`"bad"`|否|  
+
+因此，**缺失值和非法数据并不是同一个概念**  
+
+```
+import pandas as pd
+
+raw_market = pd.DataFrame(
+    {
+        "symbol": ["AAA", "BBB", "CCC", "AAA", "DDD"],
+        "close": [12.5, None, 15.0, 12.5, 21.0],
+        "volume": [1000, 800, 0, 1000, None]
+    },
+    index=[10, 20, 30, 40, 50]
+)
+
+
+# 1.统计每一列的缺失值数量。
+print(raw_market.isna().sum())
+
+# 2.统计整个 DataFrame 的缺失值总数量。
+print(raw_market.isna().sum().sum())
+
+# 3.统计 close 列的非缺失值数量。
+print(raw_market["close"].notna().sum())
+
+# 4.统计 volume 列的非缺失值数量。
+print(raw_market["volume"].notna().sum())
+
+# 5.计算 close 列的缺失率，以百分比输出。
+percent = raw_market["close"].isna().sum() * 100 / len(raw_market)
+print(f"{percent:.2f}%")
+```  
+
+
+## pd.to_numeric()    
+
+### 1. 基本功能  
+
+将能够转换的内容转换成**数值类型**。  
+
+```
+
+```
