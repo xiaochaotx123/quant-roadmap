@@ -642,3 +642,262 @@ df.duplicated(
 
 即使两条记录的收盘价格不同，它们也可能存在业务键冲突   
 
+### 3. 示例  
+```
+import pandas as pd
+
+market = pd.DataFrame(
+    {
+        "date": [
+            "2026-12-24", "2026-12-24",
+            "2026-12-25", "2026-12-24",
+            "2026-12-24", "2026-12-25",
+            "2026-12-24"
+        ],
+        "symbol": [
+            "AAA", "AAA", "AAA", "BBB",
+            "BBB", "CCC", "AAA"
+        ],
+        "close": [10, 10, 11, 20, 21, 30, 10],
+        "volume": [1000, 1000, 1100, 800, 800, 0, 1000]
+    }
+)
+print(market.duplicated())
+print(market.duplicated(keep="last"))
+print(market.duplicated(keep=False))
+
+```  
+
+```
+import pandas as pd
+
+market = pd.DataFrame(
+    {
+        "date": [
+            "2026-12-24", "2026-12-24",
+            "2026-12-25", "2026-12-24",
+            "2026-12-24", "2026-12-25",
+            "2026-12-24"
+        ],
+        "symbol": [
+            "AAA", "AAA", "AAA", "BBB",
+            "BBB", "CCC", "AAA"
+        ],
+        "close": [10, 10, 11, 20, 21, 30, 10],
+        "volume": [1000, 1000, 1100, 800, 800, 0, 1000]
+    }
+)
+
+# 1.根据 date 和 symbol 两列检测重复记录，标记所有参与重复的行。
+market.duplicated(subset=["date", "symbol"], keep=False)
+
+# 2.统计被标记为重复的记录数量。
+print(market.duplicated(subset=["date", "symbol"], keep=False).sum())
+
+# 3.利用返回的布尔型 Series，筛选并输出这些记录。
+print(market[market.duplicated(subset=["date", "symbol"], keep=False)])
+```  
+
+
+## drop_duplicates()  
+
+### 1. 与 duplicated() 的区别  
+
+这两个方法的判断规则基本相同，但是返回结果不同   
+
+|方法|功能|DataFrame调用时的返回类型|
+|-|-|-|
+|`duplicated()`|检测重复记录|Series|
+|`drop_duplicates()`|删除重复记录|DataFrame|  
+
+### 2. 常用参数  
+
+```
+df.drop_duplicates()
+```  
+
+删除完全重复的记录，保留第一次出现的记录   
+
+```
+df.drop_duplicates(keep="last")
+```  
+
+保留最后一次出现的记录   
+
+```
+df.drop_duplicates(subset=["date", "symbol"]) 
+```  
+
+根据指定的业务键进行去重  
+
+另外，默认情况下，删除记录后会保留原来的行标签。如果需要**重新生成连续的整数行标签**，可以使用 `ignore_index=True`    
+
+### 3. 量化数据清洗中的重要原则  
+
+|data|symbol|close|volume|
+|-|-|-|-|
+|2026-12-24|BBB|20|800|
+|2026-12-24|BBB|21|800|  
+
+虽然它们的业务键相同，但是收盘价不同   
+
+我们虽然没有足够的信息判断哪一条记录正确，所以不能随意保留第一条或者最后一条记录  
+
+合理的处理流程是：  
+
+![alt text](image-12.png)  
+
+### 4. 示例  
+```
+import pandas as pd
+
+market = pd.DataFrame(
+    {
+        "date": [
+            "2026-12-24", "2026-12-24",
+            "2026-12-25", "2026-12-24",
+            "2026-12-24", "2026-12-25",
+            "2026-12-24"
+        ],
+        "symbol": [
+            "AAA", "AAA", "AAA", "BBB",
+            "BBB", "CCC", "AAA"
+        ],
+        "close": [10, 10, 11, 20, 21, 30, 10],
+        "volume": [1000, 1000, 1100, 800, 800, 0, 1000]
+    }
+)
+
+print(market)
+
+print(market.drop_duplicates())
+
+print(market.drop_duplicates(keep="last"))
+
+print(market.drop_duplicates(keep=False))
+```  
+
+```
+import pandas as pd
+
+market = pd.DataFrame(
+    {
+        "date": [
+            "2026-12-24", "2026-12-24",
+            "2026-12-25", "2026-12-24",
+            "2026-12-24", "2026-12-25",
+            "2026-12-24"
+        ],
+        "symbol": [
+            "AAA", "AAA", "AAA", "BBB",
+            "BBB", "CCC", "AAA"
+        ],
+        "close": [10, 10, 11, 20, 21, 30, 10],
+        "volume": [1000, 1000, 1100, 800, 800, 0, 1000]
+    }
+)
+# 1.创建独立副本 working。
+working = market.copy()
+
+# 2.删除完全重复的记录。
+pre = len(working)
+working = working.drop_duplicates()
+
+# 3.统计删除的记录数量。
+print(f"删除的记录数量为：{pre - len(working)}")
+
+print(working)
+# 4.检查剩余记录是否存在 date 和 symbol 联合键冲突。
+work_dup = working.duplicated(subset=["date", "symbol"])
+
+if work_dup.sum() > 0:
+    print(working[work_dup])
+    # 5.如果存在冲突，输出冲突记录，并抛出 ValueError 异常。
+    raise ValueError("存在联合键冲突，错误！")
+else:
+    print("不存在联合键冲突")
+```    
+
+## 布尔条件筛选  
+
+### 1. 基本原理  
+
+```
+mask = df["close"] > 0
+result = df[mask]
+```  
+
+整个过程可以拆分为两个过程：  
+
+![alt text](image-13.png)  
+
+### 2. 多条件筛选    
+
+|运算符|含义|对应逻辑|
+|-|-|-|
+|`&`|且|AND|
+|`\|`|或|OR|
+|`~`|取反|NOT|  
+
+例如：  
+
+```
+mask = (df["close"] > 0) & (df["volume"] >= 0)
+```  
+
+这表示两个条件必须同时满足   
+
+需要注意，Pandas 中进行逐元素布尔运算中，应使用 `&`、`|`、`~`，而不是直接使用的 `and`、`or`、`not`  
+
+并且应该使用括号将每个比较条件括起来，避免运算符优先级导致错误  
+
+### 3. 示例
+```
+import pandas as pd
+
+market = pd.DataFrame(
+    {
+        "symbol": ["AAA", "BBB", "CCC", "DDD", "EEE", "FFF", "GGG"],
+        "close": [12.5, 0.0, 15.0, 20.0, None, -2.0, 30.0],
+        "volume": [1000, 800, 0, -100, 500, 1200, None]
+    }
+)
+
+# 1.筛选收盘价大于0的股票。
+print(market[market["close"] > 0])
+
+# 2.筛选收盘价大于0，且成交量大于或等于0的股票。
+print(market[(market["close"] > 0) & (market["volume"] >= 0)])
+
+# 3.筛选收盘价大于或等于20，或成交量大于或等于1000的股票。
+print(market[(market["close"] >= 20) | (market["volume"] >= 1000)])
+```  
+
+```
+import pandas as pd
+
+market = pd.DataFrame(
+    {
+        "symbol": ["AAA", "BBB", "CCC", "DDD", "EEE", "FFF", "GGG"],
+        "close": [12.5, 0.0, 15.0, 20.0, None, -2.0, 30.0],
+        "volume": [1000, 800, 0, -100, 500, 1200, None]
+    }
+)
+
+# 1.创建布尔类型的 Series，命名为 valid_mask，表示收盘价大于0且成交量大于或等于0的记录。
+valid_mask = (market["close"] > 0) & (market["volume"] >= 0)
+
+# 2.使用 valid_mask 筛选合法记录。
+print(market[valid_mask])
+
+# 3.使用 ~ 对 valid_mask 取反，筛选不满足条件的记录。
+print(market[~valid_mask])
+
+# 4.分别统计满足条件和不满足条件的记录数量。
+print(f"满足条件的记录数量：{len(market[valid_mask])}")
+print(f"不满足条件的记录数量：{len(market[~valid_mask])}")
+
+# 5.验证以下等式是否成立
+print(f"N全部：{len(market)}")
+print(f"N满足 + N不满足：{len(market[valid_mask]) + len(market[~valid_mask])}")
+```  
